@@ -38,7 +38,7 @@ class UI {
   BOOL IsShown() const;
   // 重绘界面
   void Refresh();
-  // Reattach an undragged preview window to its parent dialog.
+  // Fit the candidate preview inside its host control.
   void RepositionPreview();
   // 置输入焦点位置（光标跟随时移动候选窗）但不重绘
   void UpdateInputPosition(RECT const& rc);

@@ -120,11 +120,6 @@ class WeaselPanel {
   HWND m_hWnd;
   HWND m_parent = nullptr;
   bool m_preview_mode = false;
-  bool m_preview_positioned = false;
-  bool m_preview_detached = false;
-  bool m_dragging = false;
-  POINT m_drag_start{0, 0};
-  RECT m_drag_window{0, 0, 0, 0};
   UINT_PTR m_clickTimer = 0;
   UINT_PTR m_autoHideTimer = 0;
   int m_lastWindowWidth = -1;

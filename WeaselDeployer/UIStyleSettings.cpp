@@ -262,13 +262,15 @@ bool UIStyleSettings::SetFontPoint(const std::string& key,
   return true;
 }
 
-bool UIStyleSettings::LoadPreviewStyle(weasel::UIStyle* style) const {
+bool UIStyleSettings::LoadPreviewStyle(weasel::UIStyle* style,
+                                       const std::string& scheme_id) const {
   if (!style)
     return false;
   RimeConfig config = {0};
   if (!api_->settings_get_config(settings_, &config))
     return false;
-  LoadWeaselUIStyle(&config, *style, true, preview_color_scheme_);
+  const auto& color_scheme = scheme_id.empty() ? preview_color_scheme_ : scheme_id;
+  LoadWeaselUIStyle(&config, *style, true, color_scheme);
   const auto apply_font_override = [&](const char* key, std::wstring* face,
                                        int* point) {
     const auto override_value = preview_style_overrides_.find(key);
@@ -289,11 +291,11 @@ bool UIStyleSettings::LoadPreviewStyle(weasel::UIStyle* style) const {
                       &style->label_font_point);
   apply_font_override("style/comment_font_point", nullptr,
                       &style->comment_font_point);
-  const auto scheme = preview_color_overrides_.find(preview_color_scheme_);
+  const auto scheme = preview_color_overrides_.find(color_scheme);
   if (scheme != preview_color_overrides_.end()) {
     weasel::ColorFormat format = weasel::COLOR_ABGR;
     std::string format_path =
-        "preset_color_schemes/" + preview_color_scheme_ + "/color_format";
+        "preset_color_schemes/" + color_scheme + "/color_format";
     char format_buffer[32] = {0};
     if (rime_get_api()->config_get_string(&config, format_path.c_str(),
                                           format_buffer,
@@ -316,7 +318,7 @@ bool UIStyleSettings::LoadPreviewStyle(weasel::UIStyle* style) const {
   // Apply in-session style-key edits so the preview reflects unsaved changes.
   for (const auto& override_value : preview_style_overrides_) {
     if (override_value.first == "style/color_scheme_dark")
-      continue;  // dark scheme does not affect the active preview
+      continue;  // resolved when loading the color scheme above
     SetStyleFieldText(*style, override_value.first, override_value.second);
   }
   return true;

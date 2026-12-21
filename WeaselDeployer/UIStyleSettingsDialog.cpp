@@ -229,8 +229,11 @@ LRESULT UIStyleSettingsDialog::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&) {
   style_value_combo_.Attach(GetDlgItem(IDC_STYLE_VALUE_COMBO));
   style_value_edit_.Attach(GetDlgItem(IDC_STYLE_VALUE_EDIT));
   set_style_.Attach(GetDlgItem(IDC_SET_STYLE));
-  preview_context_.preedit = weasel::Text(L"小狼毫pei se\u2038");
-  weasel::TextAttribute preedit_attribute(3, 9, weasel::HIGHLIGHTED);
+  // Let the dialog scale the host, not the panel's own pixel layout.
+  InitCtrlRects();
+  CenterWindow();
+  preview_context_.preedit = weasel::Text(L"qing feng");
+  weasel::TextAttribute preedit_attribute(0, 9, weasel::HIGHLIGHTED);
   preedit_attribute.range.cursor = 9;
   preview_context_.preedit.attributes.push_back(preedit_attribute);
   preview_context_.cinfo.currentPage = 0;
@@ -240,12 +243,10 @@ LRESULT UIStyleSettingsDialog::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&) {
   preview_context_.cinfo.labels = {weasel::Text(L"1"), weasel::Text(L"2"),
                                    weasel::Text(L"3"), weasel::Text(L"4"),
                                    weasel::Text(L"5")};
-  preview_context_.cinfo.candies = {weasel::Text(L"配色"), weasel::Text(L"陪"),
-                                    weasel::Text(L"配"), weasel::Text(L"賠"),
-                                    weasel::Text(L"培")};
-  preview_context_.cinfo.comments = {
-      weasel::Text(L"pei se"), weasel::Text(L"pei"), weasel::Text(L"pei"),
-      weasel::Text(L"pei"), weasel::Text(L"pei")};
+  preview_context_.cinfo.candies = {weasel::Text(L"清风"), weasel::Text(L"青峰"),
+                                    weasel::Text(L"轻风"), weasel::Text(L"清丰"),
+                                    weasel::Text(L"青枫")};
+  preview_context_.cinfo.comments.resize(5);
   preview_status_.composing = true;
   preview_status_.schema_name = L"朙月拼音";
   preview_status_.schema_id = L"luna_pinyin";
@@ -255,26 +256,29 @@ LRESULT UIStyleSettingsDialog::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&) {
     initial_style.client_caps |= weasel::INLINE_PREEDIT_CAPABLE;
     preview_ui_->style() = initial_style;
   }
-  if (!preview_ui_->Create(m_hWnd, true))
+  if (!preview_ui_->Create(GetDlgItem(IDC_PREVIEW), true))
     preview_ui_.reset();
 
   Populate();
   UpdatePreview();
 
-  InitCtrlRects();
-  CenterWindow();
   BringWindowToTop();
   return TRUE;
 }
 
-LRESULT UIStyleSettingsDialog::OnWindowPosChanged(UINT,
-                                                  WPARAM wParam,
-                                                  LPARAM lParam,
-                                                  BOOL&) {
-  LRESULT result = ::DefWindowProc(m_hWnd, WM_WINDOWPOSCHANGED, wParam, lParam);
-  if (preview_ui_)
-    preview_ui_->RepositionPreview();
-  return result;
+LRESULT UIStyleSettingsDialog::OnPreviewDpiChanged(UINT,
+                                                   WPARAM,
+                                                   LPARAM,
+                                                   BOOL& handled) {
+  // The base dialog resizes the preview host after processing WM_DPICHANGED.
+  PostMessage(WM_APP + 1);
+  handled = FALSE;
+  return 0;
+}
+
+LRESULT UIStyleSettingsDialog::OnRefreshPreview(UINT, WPARAM, LPARAM, BOOL&) {
+  UpdatePreview();
+  return 0;
 }
 
 LRESULT UIStyleSettingsDialog::OnClose(UINT, WPARAM, LPARAM, BOOL&) {
@@ -315,6 +319,10 @@ LRESULT UIStyleSettingsDialog::OnColorSchemeSelChange(WORD, WORD, HWND, BOOL&) {
   int index = color_schemes_.GetCurSel();
   if (index >= 0 && index < (int)preset_.size()) {
     settings_->SelectColorScheme(preset_[index].color_scheme_id);
+    const auto* info = SelectedStyleKey();
+    if (info && std::string(info->key) == "style/color_scheme")
+      style_value_combo_.SetCurSel(index);
+    preview_dark_ = false;
     PopulateColorSettings();
     RefreshStyleList();
     UpdatePreview();
@@ -381,6 +389,7 @@ LRESULT UIStyleSettingsDialog::OnSetColor(WORD, WORD, HWND, BOOL&) {
     color_list_.InsertString(color_index, color_name.c_str());
     color_list_.SetCurSel(color_index);
     UpdateColorValue();
+    preview_dark_ = false;
     UpdatePreview();
     const std::string& scheme_id = preset_[scheme_index].color_scheme_id;
     bool modified = false;
@@ -463,16 +472,18 @@ void UIStyleSettingsDialog::UpdatePreview() {
   if (!preview_ui_)
     return;
   weasel::UIStyle style;
-  if (!settings_->LoadPreviewStyle(&style))
+  std::string scheme;
+  if (preview_dark_) {
+    if (const auto* info = SelectedStyleKey())
+      settings_->GetStyleValue(*info, &scheme);
+  }
+  if (!settings_->LoadPreviewStyle(&style, scheme))
     return;
   // The real frontend advertises inline-preedit support per session.
   style.client_caps |= weasel::INLINE_PREEDIT_CAPABLE;
   preview_ui_->style() = style;
   preview_ui_->Update(preview_context_, preview_status_);
   preview_ui_->Refresh();
-  // Layout-affecting keys (layout/type, margins, spacing, min/max size, ...)
-  // change the preview's content size, so re-center it above the dialog.
-  preview_ui_->RepositionPreview();
   preview_ui_->Show();
 }
 
@@ -572,6 +583,12 @@ void UIStyleSettingsDialog::UpdateStyleValue() {
 
 LRESULT UIStyleSettingsDialog::OnStyleListSelChange(WORD, WORD, HWND, BOOL&) {
   UpdateStyleValue();
+  const auto* info = SelectedStyleKey();
+  const bool dark = info && std::string(info->key) == "style/color_scheme_dark";
+  if (dark != preview_dark_) {
+    preview_dark_ = dark;
+    UpdatePreview();
+  }
   return 0;
 }
 
@@ -587,9 +604,9 @@ LRESULT UIStyleSettingsDialog::OnStyleValueSelChange(WORD, WORD, HWND, BOOL&) {
     if (index >= static_cast<int>(preset_.size()))
       return 0;
     const std::string& id = preset_[index].color_scheme_id;
-    // The dark scheme is stored as a plain style key; it does not switch the
-    // preview's active (light) color scheme.
+    // Preview the dark scheme without changing the regular selection.
     if (std::string(info->key) == "style/color_scheme_dark") {
+      preview_dark_ = true;
       ApplyStyleValue(*info, id);
       return 0;
     }

@@ -32,7 +32,8 @@ class UIStyleSettings {
   bool GetPresetColorSchemes(std::vector<ColorSchemeInfo>* result);
   std::string GetActiveColorScheme();
   bool SelectColorScheme(const std::string& color_scheme_id);
-  bool LoadPreviewStyle(weasel::UIStyle* style) const;
+  bool LoadPreviewStyle(weasel::UIStyle* style,
+                        const std::string& scheme_id = {}) const;
   bool GetColorSettings(const std::string& color_scheme_id,
                         std::vector<ColorSettingInfo>* result);
   bool SetColorSetting(const std::string& color_scheme_id,

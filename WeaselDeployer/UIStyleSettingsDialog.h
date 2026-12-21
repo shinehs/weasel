@@ -16,13 +16,15 @@ class UIStyleSettingsDialog : public CDialogDpiAware<UIStyleSettingsDialog> {
 
  protected:
   BEGIN_MSG_MAP(UIStyleSettingsDialog)
+  MESSAGE_HANDLER(WM_DPICHANGED, OnPreviewDpiChanged)
+  MESSAGE_HANDLER(WM_APP + 1, OnRefreshPreview)
   CHAIN_MSG_MAP(CDialogDpiAware<UIStyleSettingsDialog>)
   MESSAGE_HANDLER(WM_INITDIALOG, OnInitDialog)
-  MESSAGE_HANDLER(WM_WINDOWPOSCHANGED, OnWindowPosChanged)
   MESSAGE_HANDLER(WM_MEASUREITEM, OnMeasureItem)
   MESSAGE_HANDLER(WM_DRAWITEM, OnDrawItem)
   MESSAGE_HANDLER(WM_CLOSE, OnClose)
   COMMAND_ID_HANDLER(IDOK, OnOK)
+  COMMAND_ID_HANDLER(IDCANCEL, OnCancel)
   COMMAND_ID_HANDLER(IDC_SELECT_FONT, OnSelectFont)
   COMMAND_HANDLER(IDC_COLOR_SCHEME, CBN_SELCHANGE, OnColorSchemeSelChange)
   COMMAND_HANDLER(IDC_COLOR_LIST, LBN_SELCHANGE, OnColorSettingSelChange)
@@ -33,7 +35,12 @@ class UIStyleSettingsDialog : public CDialogDpiAware<UIStyleSettingsDialog> {
   END_MSG_MAP()
 
   LRESULT OnInitDialog(UINT, WPARAM, LPARAM, BOOL&);
-  LRESULT OnWindowPosChanged(UINT, WPARAM, LPARAM, BOOL&);
+  LRESULT OnPreviewDpiChanged(UINT, WPARAM, LPARAM, BOOL&);
+  LRESULT OnRefreshPreview(UINT, WPARAM, LPARAM, BOOL&);
+  LRESULT OnCancel(WORD, WORD, HWND, BOOL&) {
+    EndDialog(IDCANCEL);
+    return 0;
+  }
   LRESULT OnMeasureItem(UINT, WPARAM, LPARAM, BOOL&);
   LRESULT OnDrawItem(UINT, WPARAM, LPARAM, BOOL&);
   LRESULT OnClose(UINT, WPARAM, LPARAM, BOOL&);
@@ -59,6 +66,7 @@ class UIStyleSettingsDialog : public CDialogDpiAware<UIStyleSettingsDialog> {
 
   UIStyleSettings* settings_;
   bool loaded_;
+  bool preview_dark_ = false;
   std::vector<ColorSchemeInfo> preset_;
   std::vector<ColorSettingInfo> color_settings_;
   std::set<std::string> modified_schemes_;
