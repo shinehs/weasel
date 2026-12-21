@@ -14,6 +14,8 @@ class PipeChannelBase {
 
   struct ChannelContext {
     std::unique_ptr<char[]> buffer;
+    std::unique_ptr<char[]> reply;
+    UINT reply_length = 0;
     std::unique_ptr<Stream> write_stream;
     bool has_body;
 
@@ -29,8 +31,7 @@ class PipeChannelBase {
   bool _Ensure();
   /* Connect pipe as client */
   HANDLE _Connect(const wchar_t* name);
-  /* To reconnect message pipe */
-  void _Reconnect();
+  DWORD _Exchange(HANDLE pipe, DWORD size);
   /* Try to connect for one time */
   HANDLE _TryConnect();
   size_t _WritePipe(HANDLE p, size_t s, char* b);
@@ -118,10 +119,23 @@ class PipeChannel : public PipeChannelBase {
   }
 
   _TyRes Transact(Msg& msg) {
-    _Ensure();
-    HANDLE* phandle = _GetPipeHandle();
-    _Send(*phandle, msg);
-    return _ReceiveResponse();
+    auto ctx = _GetContext();
+    ctx->reply_length = 0;
+    try {
+      if (!_Ensure())
+        throw DWORD(ERROR_PIPE_NOT_CONNECTED);
+      DWORD received = _Exchange(*_GetPipeHandle(), _Prepare(msg));
+      if (received < sizeof(Res) || (received - sizeof(Res)) % sizeof(wchar_t))
+        throw DWORD(ERROR_INVALID_DATA);
+      Res result;
+      memcpy(&result, ctx->reply.get(), sizeof(result));
+      ctx->reply_length = static_cast<UINT>((received - sizeof(result)) / sizeof(wchar_t));
+      return result;
+    } catch (DWORD) {
+      ClearBufferStream();
+      Disconnect();
+      throw;
+    }
   }
 
   void ClearBufferStream() {
@@ -138,20 +152,22 @@ class PipeChannel : public PipeChannelBase {
 
   template <typename _TyHandler>
   bool HandleResponseData(_TyHandler const& handler) {
-    if (!handler) {
+    auto ctx = _GetContext();
+    if (!handler || !ctx->reply_length)
       return false;
-    }
-
-    // Use whole buffer to receive data in client
-    return handler((LPWSTR)_GetContext()->buffer.get(),
-                   (UINT)(buff_size * sizeof(char) / sizeof(wchar_t)));
+    return handler(reinterpret_cast<LPWSTR>(ctx->reply.get() + sizeof(Res)),
+                   ctx->reply_length);
   }
 
  protected:
   void _Send(HANDLE pipe, Msg& msg) {
+    const DWORD size = _Prepare(msg);
+    _WritePipe(pipe, size, _GetContext()->buffer.get());
+  }
+
+  DWORD _Prepare(Msg& msg) {
     auto ctx = _GetContext();
     char* pbuff = ctx->buffer.get();
-    DWORD lwritten = 0;
 
     *reinterpret_cast<Msg*>(pbuff) = msg;
     size_t body_bytes = 0;
@@ -165,20 +181,8 @@ class PipeChannel : public PipeChannelBase {
     if (data_sz > buff_size)
       data_sz = buff_size;
 
-    try {
-      _WritePipe(pipe, data_sz, pbuff);
-    } catch (...) {
-      _Reconnect();
-      _WritePipe(_GetPipeHandle(), data_sz, pbuff);
-    }
     ClearBufferStream();
-  }
-
-  _TyRes _ReceiveResponse() {
-    HANDLE* phandle = _GetPipeHandle();
-    _TyRes result;
-    _Receive(*phandle, &result, sizeof(result));
-    return result;
+    return static_cast<DWORD>(data_sz);
   }
 
   Stream& _BufferWriteStream() {

@@ -1,0 +1,26 @@
+# Rime dictionary
+# encoding: utf-8
+# Retain the Luna character readings, essay data and existing user dictionary.
+---
+name: luna_pinyin.local
+version: "2026.12.21"
+sort: by_weight
+use_preset_vocabulary: true
+import_tables:
+  - luna_pinyin
+  - local_ice_base
+  - local_ice_ext
+...
+大语言模型	da yu yan mo xing	12000
+向量数据库	xiang liang shu ju ku	5000
+上下文窗口	shang xia wen chuang kou	4000
+多模态模型	duo mo tai mo xing	4000
+推理模型	tui li mo xing	4000
+代码仓库	dai ma cang ku	4000
+合并请求	he bing qing qiu	4000
+任务托盘	ren wu tuo pan	4000
+屏幕截图	ping mu jie tu	4000
+内存占用	nei cun zhan yong	4000
+输入法切换	shu ru fa qie huan	4000
+远程桌面	yuan cheng zhuo mian	4000
+智能体	zhi neng ti	9000

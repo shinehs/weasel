@@ -1,0 +1,5 @@
+patch:
+  "translator/dictionary": luna_pinyin.local
+  "translator/user_dict": luna_pinyin
+  "translator/enable_user_dict": true
+  "engine/filters/@before 3": lua_filter@*local_frequency

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "PipeAccept.h"
 
 #include <PipeChannel.h>
 
@@ -39,25 +40,63 @@ bool PipeChannelBase::_Ensure() {
 }
 
 HANDLE PipeChannelBase::_Connect(const wchar_t* name) {
-  HANDLE pipe = INVALID_HANDLE_VALUE;
-  while (_Invalid(pipe = _TryConnect()))
-    ::WaitNamedPipe(name, 500);
+  HANDLE pipe = _TryConnect();
+  if (_Invalid(pipe)) {
+    if (!::WaitNamedPipe(name, 150))
+      _ThrowLastError;
+    pipe = _TryConnect();
+    if (_Invalid(pipe))
+      throw DWORD(ERROR_PIPE_BUSY);
+  }
   DWORD mode = PIPE_READMODE_MESSAGE;
   if (!SetNamedPipeHandleState(pipe, &mode, NULL, NULL)) {
-    _ThrowLastError;
+    const DWORD error = GetLastError();
+    CloseHandle(pipe);
+    throw error;
   }
   return pipe;
 }
 
-void PipeChannelBase::_Reconnect() {
-  HANDLE* phandle = _GetPipeHandle();
-  _FinalizePipe(*phandle);
-  _Ensure();
+// The caller runs on an application's UI thread. A stalled server must not
+// hold it in FlushFileBuffers or a synchronous read. Never replay a key on
+// timeout: the server may already have processed it.
+DWORD PipeChannelBase::_Exchange(HANDLE pipe, DWORD size) {
+  auto ctx = _GetContext();
+  if (!ctx->reply)
+    ctx->reply = std::make_unique<char[]>(buff_size + sizeof(wchar_t));
+  OVERLAPPED op{};
+  op.hEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+  if (!op.hEvent)
+    _ThrowLastError;
+  DWORD received = 0;
+  DWORD error = ERROR_SUCCESS;
+  if (!TransactNamedPipe(pipe, ctx->buffer.get(), size, ctx->reply.get(),
+                         static_cast<DWORD>(buff_size), &received, &op)) {
+    error = GetLastError();
+    if (error == ERROR_IO_PENDING) {
+      if (GetOverlappedResultEx(pipe, &op, &received, 500, FALSE)) {
+        error = ERROR_SUCCESS;
+      } else {
+        error = GetLastError();
+        if (error == WAIT_TIMEOUT) {
+          CancelIoEx(pipe, &op);
+          // The OVERLAPPED and both buffers must live until cancellation completes.
+          GetOverlappedResult(pipe, &op, &received, TRUE);
+          error = ERROR_TIMEOUT;
+        }
+      }
+    }
+  }
+  CloseHandle(op.hEvent);
+  if (error != ERROR_SUCCESS)
+    throw error;
+  memset(ctx->reply.get() + received, 0, sizeof(wchar_t));
+  return received;
 }
 
 HANDLE PipeChannelBase::_TryConnect() {
   auto pipe = ::CreateFile(pname.c_str(), GENERIC_READ | GENERIC_WRITE, 0, NULL,
-                           OPEN_EXISTING, 0, NULL);
+                           OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
   if (!_Invalid(pipe)) {
     // connected to the pipe
     return pipe;
@@ -106,8 +145,6 @@ HANDLE PipeChannelBase::_ConnectServerPipe(std::wstring& pn) {
       CreateNamedPipe(pn.c_str(), PIPE_ACCESS_DUPLEX,
                       PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
                       PIPE_UNLIMITED_INSTANCES, buff_size, buff_size, 0, sa);
-  if (pipe == INVALID_HANDLE_VALUE || !::ConnectNamedPipe(pipe, NULL)) {
-    _ThrowLastError;
-  }
+  AcceptPipe(pipe);
   return pipe;
 }
