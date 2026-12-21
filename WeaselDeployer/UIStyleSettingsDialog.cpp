@@ -263,7 +263,8 @@ LRESULT UIStyleSettingsDialog::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&) {
   UpdatePreview();
 
   BringWindowToTop();
-  return TRUE;
+  style_list_.SetFocus();
+  return FALSE;
 }
 
 LRESULT UIStyleSettingsDialog::OnPreviewDpiChanged(UINT,
@@ -579,6 +580,43 @@ void UIStyleSettingsDialog::UpdateStyleValue() {
     }
   }
   style_value_combo_.SetCurSel(select < 0 ? 0 : select);
+}
+
+LRESULT UIStyleSettingsDialog::OnStyleKey(UINT, WPARAM wParam, LPARAM lParam,
+                                         BOOL&) {
+  const auto key = LOWORD(wParam);
+  if (reinterpret_cast<HWND>(lParam) != style_list_.m_hWnd ||
+      (key != VK_LEFT && key != VK_RIGHT))
+    return -1;  // Let the list handle vertical navigation and other keys.
+
+  const auto* info = SelectedStyleKey();
+  if (!info || info->type == weasel::StyleValueType::Str)
+    return -2;  // Keep the selected row. Free text is edited separately.
+
+  const int step = key == VK_RIGHT ? 1 : -1;
+  if (info->type == weasel::StyleValueType::Int) {
+    BOOL valid = FALSE;
+    const int value = GetDlgItemInt(IDC_STYLE_VALUE_EDIT, &valid, TRUE);
+    const std::string name(info->key);
+    const bool allow_negative = name == "style/layout/shadow_offset_x" ||
+                                name == "style/layout/shadow_offset_y" ||
+                                name == "style/layout/baseline";
+    if (!valid || (step > 0 && value == INT_MAX) ||
+        (step < 0 && (value == INT_MIN || (!allow_negative && value == 0))))
+      return -2;
+    if (ApplyStyleValue(*info, std::to_string(value + step)))
+      UpdateStyleValue();
+  } else {
+    const int count = style_value_combo_.GetCount();
+    if (count > 0) {
+      const int index = style_value_combo_.GetCurSel();
+      const int next = (index + step + count) % count;
+      style_value_combo_.SetCurSel(next);
+      SendMessage(WM_COMMAND, MAKEWPARAM(IDC_STYLE_VALUE_COMBO, CBN_SELCHANGE),
+                  reinterpret_cast<LPARAM>(style_value_combo_.m_hWnd));
+    }
+  }
+  return -2;
 }
 
 LRESULT UIStyleSettingsDialog::OnStyleListSelChange(WORD, WORD, HWND, BOOL&) {
