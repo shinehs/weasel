@@ -13,3 +13,29 @@
 
 仅对前 32 个原始候选中的完整拼音词条做稳定降序排列。使用 Rime 现有 commit_count，次数相同时保留引擎原序。系统词条、用户词条参与，日期、时间和部分匹配位置保留，最后由 uniquifier 去重。自定义脚本由 luna_pinyin.custom.yaml 继承。
 词表来自 https://github.com/iDvel/rime-ice/tree/a324536f15d62f0f46315c4ee93f58d01d294342/cn_dicts 的 base.dict.yaml 和 ext.dict.yaml。原始词表和授权在 deps\lexicon 中。部署时仅将 name 改为 local_ice_base / local_ice_ext，分别保存为对应的 .dict.yaml；另加载本目录内的配置、补充技术词和 Lua 过滤器。个人词库不在仓库内。
+
+## 拾色 · 16 款候选框配色
+
+[查看横排配色对照图](shine_themes.png) ｜ [下载主题配置](shine_themes.yaml)
+
+这组原创配色参考了[搜狗皮肤商店](https://pinyin.sogou.com/skins/)的简约、风景和酷炫分类。在小狼毫 0.18.0 的原生配色列表中按编号排列，适用于横排和竖排。预览为配色示意，候选框实际宽度随字体、字号和候选内容变化。
+
+| 系列 | 配色 |
+| --- | --- |
+| 简约 | 01 霜白、02 铅墨、03 燕麦拿铁、04 雾港 |
+| 自然 | 05 竹影、06 雨过天青、07 墨荷、08 落日沙丘 |
+| 柔彩 | 09 樱花汽水、10 紫藤信笺、11 柠檬海盐、12 白桃乌龙 |
+| 深色 | 13 深海鲸落、14 极光夜航、15 星轨、16 黑金余烬 |
+
+**切换**　打开「【小狼毫】输入法设定」，确认当前方案，再到「界面风格设定」左上角的配色下拉框选择「拾色」。选中后可以预览，确认后生效。
+
+**在新机器安装**　备份用户目录里的 `weasel.custom.yaml`，将 `shine_themes.yaml` 复制到同一目录。把下面两行合入现有的 `patch:` 下，保留其他键。已有 `preset_color_schemes/+` 时需合并映射，避免重复键。
+
+```yaml
+  "preset_color_schemes/+":
+    __include: shine_themes:/schemes
+```
+
+执行「【小狼毫】重新部署」。若要移除，先把浅色和深色方案都切回原有配色，再移除上述引用和主题文件，重新部署。
+
+**验证**　`test/TestThemes.cpp` 使用 Rime 的 levers 接口枚举配色，并用界面预览所用的 `LoadWeaselUIStyle` 检查每款的 14 个色值。参数依次为共享数据目录、带 `.test-only` 标记及上述配置的临时目录、可选的要保存的配色 ID。请勿在真实用户目录运行测试。
